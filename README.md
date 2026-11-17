@@ -119,13 +119,14 @@ App 为菜单栏常驻应用（`LSUIElement`），启动后不显示 Dock 图标
    在“设置 → 音频会话”里选择来源、每路语言，并决定是否记录会议。
 7. 菜单栏“记录会议”开启时，结束后到主窗口“会议”页查看转写、生成纪要。
 
-### 中英混说识别不准怎么办
+### 中英混说或环境声误识别怎么办
 
 系统语音识别（SpeechAnalyzer）是「一句话一种语言」，中英混说时英文缩写常被按读音写成
 汉字——实测 ES 会变成「淹死」，API latency 会变成 ATI LantonC。
 
-在「设置 → 音频与字幕」里把识别引擎切到 **本地模型（更准）**，首次需要下载约 1 GB
-模型（默认 Qwen3-ASR 0.6B 8bit，从魔搭下载）。同一段音频的对照：
+在「设置 → 音频与字幕」里把识别引擎切到 **本地模型（更准）**，选择 **Qwen3-ASR**，
+确认「我的语言」和「对方语言」为 **自动识别**（两路默认值），然后重新开始会话。
+默认的 Qwen3-ASR 0.6B 8bit 从魔搭下载，约 1 GB。下表是同一段混说音频在系统识别和旧版 Whisper 上的结果。
 
 | 词 | 系统识别 | Whisper |
 |---|---|---|
@@ -135,13 +136,17 @@ App 为菜单栏常驻应用（`LSUIElement`），启动后不显示 Dock 图标
 | release | realase | release |
 | beta | fito | beta |
 
-默认引擎已从 Whisper 升级为 Qwen3-ASR：WenetSpeech 会议测试集字错率约 6.9%
-（Whisper-large-v3 为 19.1%）；真实录音对比中「生成式」「栩栩如生」「ChatGPT」等
-词都更准，解码速度快约 3 倍。已下载旧 Whisper 模型（约 464 MB）的用户会继续
-用它作回退，无需重新下载。「设置 → 音频与字幕」和菜单栏面板里可以查看每个
-模型的大小与安装状态，并在「自动 / Qwen3-ASR / Whisper」之间切换。
+Qwen3-ASR 0.6B 在 WenetSpeech 会议测试集上的字错率约为 6.9%，Whisper-large-v3 为 19.1%。
+真实录音对比中，「生成式」「栩栩如生」「ChatGPT」等词都更准，解码速度快约 3 倍。
+已下载旧 Whisper 模型（约 464 MB）的用户会继续
+用它作回退，无需重新下载。也可以在「设置 → 音频与字幕 → 本地模型」下载并选用
+Qwen3-ASR 1.7B 8bit（约 2.5 GB）。模型选择为「自动」时，按 0.6B、1.7B、Whisper
+的顺序选用已下载的模型。
 代价：本地模型按句出字幕，没有实时草稿。
 「领域词表」里填 ES, API, PRD, deadline 这类缩写还能进一步提高命中率。
+
+本地引擎使用 [Silero VAD](Resources/stt/silero-vad/README.md) 检测人声，减少键盘声、风扇声和静音触发的错误字幕。
+检测在本机进行，权重随应用附带。如果背景里有人说话或音乐里有歌词，仍可能被转写；开会时用耳机可减少外放声音串进麦克风。
 
 ### 更新下载失败怎么办
 
@@ -201,6 +206,12 @@ swift test
 场景参数合并与默认值、ServerPool 状态机（启动/复用/空闲卸载/租约/崩溃重启/内存拦截/超时/退出）、
 Python 环境安装与版本变更重装、快捷键描述、翻译方向判定与提示词。
 
+应用安装本地运行时后，可运行转写边车测试，覆盖语言传参、人声检测及短句断句：
+
+```bash
+"$HOME/Library/Application Support/LingoLens/runtime/venv/bin/python3" -B -m unittest discover -s Tests/SidecarTests
+```
+
 有真实模型时，可额外运行端到端集成测试（默认跳过）：直接调用 server、走完整的
 `TranslationService` 链路，以及用真实模型生成会议纪要：
 
@@ -242,9 +253,10 @@ LINGOLENS_SPEECH_TEST_FILE=/tmp/zh.aiff LINGOLENS_SPEECH_LOCALE=zh-Hans \
 | [mlx-vlm](https://github.com/Blaizzy/mlx-vlm)、mlx-audio（运行时安装） | MIT |
 | Whisper 模型权重（用户自行下载） | MIT（OpenAI） |
 | Qwen3-ASR 语音模型权重（用户自行下载） | Apache-2.0 |
+| Silero VAD 权重（随应用打包） | [MIT（Silero Team）](Resources/stt/silero-vad/LICENSE) |
 | Qwen 模型权重（用户自行下载） | 见模型仓库自带许可 |
 
-模型权重不随本仓库分发，由用户按各自许可自行下载。
+语音转写和大语言模型的权重由用户按各自许可自行下载。
 
 ## 已知限制
 

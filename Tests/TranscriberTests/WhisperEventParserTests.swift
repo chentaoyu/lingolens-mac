@@ -10,16 +10,17 @@ struct WhisperEventParserTests {
         #expect(WhisperEventParser.parse(#"{"type": "ready"}"#) == .ready)
     }
 
-    @Test("识别 final 及其时间")
+    @Test("识别 final 的时间和模型识别出的语种")
     func parsesFinal() {
-        let line = #"{"type": "final", "text": "用 ES 去查", "start": 1.5, "end": 3.25, "elapsed": 0.4}"#
+        let line = #"{"type": "final", "text": "Check the API.", "start": 1.5, "end": 3.25, "elapsed": 0.4, "language": "en"}"#
         guard case let .final(segment)? = WhisperEventParser.parse(line) else {
             Issue.record("没有解析出 final")
             return
         }
-        #expect(segment.text == "用 ES 去查")
+        #expect(segment.text == "Check the API.")
         #expect(segment.start == 1.5)
         #expect(segment.end == 3.25)
+        #expect(segment.language == "en")
     }
 
     @Test("识别 error")
@@ -45,6 +46,7 @@ struct WhisperEventParserTests {
             return
         }
         #expect(segment.text == "明天的 standup 改到 10 点")
+        #expect(segment.language == nil)
     }
 }
 

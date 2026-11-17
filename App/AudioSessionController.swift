@@ -98,15 +98,12 @@ final class AudioSessionController: ObservableObject {
         guard state != .running, state != .starting else { return }
         let config = settingsStore.settings.audioSession
 
-        var languages: [AudioChannel: [String]] = [:]
-        var languageLabels: [AudioChannel: String] = [:]
+        var languages: [AudioChannel: String] = [:]
         if config.captureSystemAudio {
-            languages[.other] = AudioLanguageSettings.locales(for: config.otherLanguage)
-            languageLabels[.other] = config.otherLanguage
+            languages[.other] = config.otherLanguage
         }
         if config.captureMicrophone {
-            languages[.me] = AudioLanguageSettings.locales(for: config.meLanguage)
-            languageLabels[.me] = config.meLanguage
+            languages[.me] = config.meLanguage
         }
         guard !languages.isEmpty else {
             state = .failed("请至少选择一路音频来源")
@@ -125,7 +122,7 @@ final class AudioSessionController: ObservableObject {
 
         do {
             if config.recordMeetings {
-                let meta = try await meetingStore.create(title: nil, languages: languageLabels)
+                let meta = try await meetingStore.create(title: nil, languages: languages)
                 currentMeeting = meta
                 isRecordingMeeting = true
                 if config.recordAudio {
@@ -141,14 +138,14 @@ final class AudioSessionController: ObservableObject {
                 AppLog.write("[speech] 本地语音模型未安装，回退系统识别")
             }
 
-            for (channel, identifiers) in languages {
+            for (channel, language) in languages {
                 if useWhisper {
-                    try await startWhisper(channel: channel, identifiers: identifiers)
+                    try await startWhisper(channel: channel, language: language)
                     continue
                 }
                 statusText = "准备\(channel.displayName)语音模型…"
                 let session = SpeechTranscriptionSession(channel: channel)
-                let events = try await session.start(localeIdentifiers: identifiers)
+                let events = try await session.start(localeIdentifiers: AudioLanguageSettings.locales(for: language))
                 sessions[channel] = session
                 eventTasks[channel] = Task { @MainActor [weak self] in
                     for await event in events {
@@ -157,7 +154,7 @@ final class AudioSessionController: ObservableObject {
                 }
             }
 
-            activeLanguages = languageLabels
+            activeLanguages = languages
             statusText = "等待音频…"
 
             // 麦克风模式：off 完全不采；follow 先不采，等别的应用开麦再采；always 直接采。
@@ -308,8 +305,8 @@ final class AudioSessionController: ObservableObject {
 
     // MARK: - Whisper
 
-    /// 一路 Whisper 边车。字幕按句出现，因此在音频会话里也按句上报。
-    private func startWhisper(channel: AudioChannel, identifiers: [String]) async throws {
+    /// 一路本地转写边车。自动识别交给模型，不展开为系统识别器的候选语言。
+    private func startWhisper(channel: AudioChannel, language: String) async throws {
         statusText = "加载本地语音模型（\(channel.displayName)）…"
         let settings = settingsStore.settings.speech
         guard let installer = Self.installedSpeechInstaller(paths: paths, preferredID: settings.modelID) else {
@@ -321,7 +318,7 @@ final class AudioSessionController: ObservableObject {
             modelDirectory: installer.directory,
             pythonExecutable: paths.pythonExecutable,
             scriptURL: script,
-            language: Self.whisperLanguage(for: identifiers),
+            language: language,
             hotwords: settings.hotwordList
         )
         // 先登记再等 ready：等待期间用户点停止时，stop() 才能把它收掉。
@@ -335,6 +332,7 @@ final class AudioSessionController: ObservableObject {
             throw error
         }
 
+        let fixedLanguage = language == AudioLanguageSettings.automatic ? nil : language
         eventTasks[channel] = Task { @MainActor [weak self] in
             for await event in events {
                 guard let self else { return }
@@ -344,7 +342,7 @@ final class AudioSessionController: ObservableObject {
                         channel: channel,
                         text: segment.text,
                         isFinal: true,
-                        language: identifiers.first
+                        language: fixedLanguage ?? segment.language
                     ))
                 case let .failure(message):
                     AppLog.write("[speech] whisper 失败：\(message)")
@@ -364,17 +362,8 @@ final class AudioSessionController: ObservableObject {
         throw TranscriptionError.assetInstallationFailed("找不到语音转写脚本 lingolens_stt.py")
     }
 
-    /// 边车只接受单种语言代码；设置里的 zh-Hans / en 映射过去。
-    /// Qwen3-ASR 的语言名映射在边车内部完成。
-    private static func whisperLanguage(for identifiers: [String]) -> String {
-        for identifier in identifiers where identifier.hasPrefix("zh") {
-            return "zh"
-        }
-        return identifiers.first.map { $0.hasPrefix("en") ? "en" : $0 } ?? "zh"
-    }
-
     /// 解析要用的本地模型：设置里显式选择的优先，否则按目录顺序回退
-    /// （Qwen3-ASR → Whisper），老用户已下载的旧模型不用重新下载。
+    /// （Qwen3-ASR 0.6B → 1.7B → Whisper）。
     private static func installedSpeechInstaller(paths: RuntimePaths, preferredID: String? = nil) -> SpeechModelInstaller? {
         let installedIDs = Set(SpeechModel.all.filter { model in
             SpeechModelInstaller(paths: paths, model: model).isInstalled

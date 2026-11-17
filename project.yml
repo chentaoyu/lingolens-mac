@@ -84,6 +84,8 @@ targets:
     platform: macOS
     sources:
       - path: Tests
+        excludes:
+          - SidecarTests
     dependencies:
       - package: LingoLensModules
         product: ModelRuntime

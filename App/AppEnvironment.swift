@@ -341,7 +341,7 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
-    /// 刷新「语音模型是否已就绪」：新默认模型或旧 Whisper 模型任一装好即可。
+    /// 刷新各语音模型的安装状态。
     func refreshSpeechModelState() async {
         let installed = Set(SpeechModel.all.filter { model in
             SpeechModelInstaller(paths: paths, model: model).isInstalled

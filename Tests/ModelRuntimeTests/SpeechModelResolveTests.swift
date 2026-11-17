@@ -4,22 +4,25 @@ import Testing
 
 @Suite("语音模型解析")
 struct SpeechModelResolveTests {
-    @Test("显式选择优先于目录顺序")
-    func explicitPreferred() {
+    @Test("显式选择优先于目录顺序", arguments: [SpeechModel.qwen3ASR17B, SpeechModel.whisperTurboQ4])
+    func explicitPreferred(preferred: SpeechModel) {
         let model = SpeechModel.resolve(
-            preferredID: SpeechModel.whisperTurboQ4.id,
-            installedIDs: [SpeechModel.qwen3ASR.id, SpeechModel.whisperTurboQ4.id]
+            preferredID: preferred.id,
+            installedIDs: Set(SpeechModel.all.map(\.id))
         )
-        #expect(model == .whisperTurboQ4)
+        #expect(model == preferred)
     }
 
-    @Test("自动模式优先新模型")
-    func autoPrefersNew() {
+    @Test("自动模式优先 0.6B，其次选用 1.7B")
+    func autoPrefersLightweightModel() {
         let model = SpeechModel.resolve(
             preferredID: nil,
-            installedIDs: [SpeechModel.qwen3ASR.id, SpeechModel.whisperTurboQ4.id]
+            installedIDs: Set(SpeechModel.all.map(\.id))
         )
         #expect(model == .qwen3ASR)
+        #expect(SpeechModel.resolve(
+            preferredID: nil, installedIDs: [SpeechModel.qwen3ASR17B.id, SpeechModel.whisperTurboQ4.id]
+        ) == .qwen3ASR17B)
     }
 
     @Test("所选模型未安装时回退已安装的")
@@ -40,6 +43,7 @@ struct SpeechModelResolveTests {
     @Test("体积展示")
     func sizeText() {
         #expect(SpeechModel.qwen3ASR.sizeText == "1.0 GB")
+        #expect(SpeechModel.qwen3ASR17B.sizeText == "2.5 GB")
         #expect(SpeechModel.whisperTurboQ4.sizeText == "468 MB")
     }
 }

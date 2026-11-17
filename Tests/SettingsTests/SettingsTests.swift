@@ -110,14 +110,27 @@ struct HotkeyTests {
 
 @Suite("语言选择")
 struct LanguageSettingsTests {
-    @Test("音频会话默认自动识别对方语言")
+    @Test("音频会话默认自动识别两路语言")
     func audioLanguageDefaults() {
         let settings = AppSettings()
         #expect(settings.audioSession.otherLanguage == AudioLanguageSettings.automatic)
-        #expect(settings.audioSession.meLanguage == "zh-Hans")
+        #expect(settings.audioSession.meLanguage == AudioLanguageSettings.automatic)
         #expect(AudioLanguageSettings.locales(for: AudioLanguageSettings.automatic) == ["zh-Hans", "en"])
         #expect(AudioLanguageSettings.locales(for: "ja") == ["ja"])
         #expect(AudioLanguageSettings.displayName(AudioLanguageSettings.automatic) == "自动识别")
+    }
+
+    @Test("配置缺失的语言使用自动识别，已保存的语言继续生效")
+    func decodesAudioLanguages() throws {
+        let decoder = JSONDecoder()
+        let missing = try decoder.decode(AppSettings.self, from: Data(#"{"audioSession":{}}"#.utf8))
+        #expect(missing.audioSession.otherLanguage == AudioLanguageSettings.automatic)
+        #expect(missing.audioSession.meLanguage == AudioLanguageSettings.automatic)
+
+        let saved = #"{"audioSession":{"otherLanguage":"en","meLanguage":"zh-Hans"}}"#
+        let settings = try decoder.decode(AppSettings.self, from: Data(saved.utf8))
+        #expect(settings.audioSession.otherLanguage == "en")
+        #expect(settings.audioSession.meLanguage == "zh-Hans")
     }
 
     @Test("字幕目标语言默认中文，旧版每路语言字段可以兼容解码")

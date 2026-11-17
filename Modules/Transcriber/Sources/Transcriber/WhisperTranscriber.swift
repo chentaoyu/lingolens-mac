@@ -7,11 +7,13 @@ public struct WhisperSegment: Sendable, Equatable {
     public let text: String
     public let start: Double
     public let end: Double
+    public let language: String?
 
-    public init(text: String, start: Double, end: Double) {
+    public init(text: String, start: Double, end: Double, language: String? = nil) {
         self.text = text
         self.start = start
         self.end = end
+        self.language = language
     }
 }
 
@@ -42,7 +44,8 @@ public enum WhisperEventParser {
             return .final(WhisperSegment(
                 text: text,
                 start: number(object["start"]),
-                end: number(object["end"])
+                end: number(object["end"]),
+                language: object["language"] as? String
             ))
         case "error":
             return .failure(object["message"] as? String ?? "未知错误")
@@ -124,7 +127,7 @@ public actor WhisperTranscriber {
         modelDirectory: URL,
         pythonExecutable: URL,
         scriptURL: URL,
-        language: String = "zh",
+        language: String = "auto",
         hotwords: [String] = []
     ) {
         self.modelDirectory = modelDirectory
@@ -152,9 +155,9 @@ public actor WhisperTranscriber {
             arguments += ["--hotwords", hotwords.joined(separator: ",")]
         }
         process.arguments = arguments
-        // 让 Python 不缓冲，否则事件会攒到进程结束才上来。
+        // 及时读到事件，并避免 Python 往已签名的 App 资源目录写缓存。
         process.environment = ProcessInfo.processInfo.environment.merging(
-            ["PYTHONUNBUFFERED": "1"]
+            ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"]
         ) { _, new in new }
 
         let inputPipe = Pipe()

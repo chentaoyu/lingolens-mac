@@ -150,7 +150,7 @@ public struct AudioSessionSettings: Codable, Sendable, Equatable {
         recordAudio: Bool = true,
         microphoneMode: MicrophoneMode = .off,
         otherLanguage: String = AudioLanguageSettings.automatic,
-        meLanguage: String = "zh-Hans"
+        meLanguage: String = AudioLanguageSettings.automatic
     ) {
         self.captureSystemAudio = captureSystemAudio
         self.captureMicrophone = captureMicrophone
@@ -175,7 +175,7 @@ public struct AudioSessionSettings: Codable, Sendable, Equatable {
             microphoneMode = captureMicrophone ? .always : .off
         }
         otherLanguage = try container.decodeIfPresent(String.self, forKey: .otherLanguage) ?? AudioLanguageSettings.automatic
-        meLanguage = try container.decodeIfPresent(String.self, forKey: .meLanguage) ?? "zh-Hans"
+        meLanguage = try container.decodeIfPresent(String.self, forKey: .meLanguage) ?? AudioLanguageSettings.automatic
     }
 }
 

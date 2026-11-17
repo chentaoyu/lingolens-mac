@@ -84,6 +84,26 @@ extension SpeechModel {
         ]
     )
 
+    public static let qwen3ASR17B: SpeechModel = {
+        let repository = "mlx-community/Qwen3-ASR-1.7B-8bit"
+        return SpeechModel(
+            id: "qwen3-asr-1.7b-8bit",
+            displayName: "Qwen3-ASR 1.7B（8bit）",
+            files: [
+                .init(repository: repository, name: "config.json", expectedSize: 7_188),
+                .init(repository: repository, name: "configuration.json", expectedSize: 64),
+                .init(repository: repository, name: "generation_config.json", expectedSize: 142),
+                .init(repository: repository, name: "preprocessor_config.json", expectedSize: 330),
+                .init(repository: repository, name: "chat_template.json", expectedSize: 1_161),
+                .init(repository: repository, name: "tokenizer_config.json", expectedSize: 12_487),
+                .init(repository: repository, name: "vocab.json", expectedSize: 2_776_833),
+                .init(repository: repository, name: "merges.txt", expectedSize: 1_671_853),
+                .init(repository: repository, name: "model.safetensors.index.json", expectedSize: 78_968),
+                .init(repository: repository, name: "model.safetensors", expectedSize: 2_463_307_541)
+            ]
+        )
+    }()
+
     /// 旧默认模型（约 464 MB），保留作回退：已下载的用户不用重新下载。
     /// 官方模型仓库与量化权重仓库分开：魔搭上的 q4 仓库只放了 config 和权重。
     public static let whisperTurboQ4 = SpeechModel(
@@ -104,8 +124,8 @@ extension SpeechModel {
         ]
     )
 
-    /// 安装候选按优先级排列：新模型在前，旧模型兜底。
-    public static let all: [SpeechModel] = [.qwen3ASR, .whisperTurboQ4]
+    /// 自动选择优先使用开销较小的 0.6B，其次是 1.7B 和 Whisper。
+    public static let all: [SpeechModel] = [.qwen3ASR, .qwen3ASR17B, .whisperTurboQ4]
 }
 
 /// 从魔搭（ModelScope）下载语音模型。
@@ -184,7 +204,7 @@ public actor SpeechModelInstaller {
             // 闭包在别处执行，用不可变快照，避免捕获可变变量。
             let baseline = completed
             let fileName = file.name
-            try await download(file, to: destination, alreadyHave: existing) { written in
+            try await download(file, to: destination) { written in
                 progress(Progress(
                     completedBytes: baseline + written,
                     totalBytes: total,
@@ -215,12 +235,14 @@ public actor SpeechModelInstaller {
     private func download(
         _ file: SpeechModelFile,
         to destination: URL,
-        alreadyHave: Int64,
         onProgress: @Sendable (Int64) -> Void
     ) async throws {
         guard let url = URL(string: "\(baseURL)/\(file.repository)/resolve/master/\(file.name)") else {
             throw SpeechModelError.invalidURL(file.name)
         }
+        let partial = destination.appendingPathExtension("part")
+        let partialSize = (try? FileManager.default.attributesOfItem(atPath: partial.path)[.size]) as? Int64 ?? 0
+        let alreadyHave = partialSize < file.expectedSize ? partialSize : 0
         var request = URLRequest(url: url)
         if alreadyHave > 0 {
             request.setValue("bytes=\(alreadyHave)-", forHTTPHeaderField: "Range")
@@ -230,13 +252,18 @@ public actor SpeechModelInstaller {
         guard let http = response as? HTTPURLResponse else {
             throw SpeechModelError.badResponse(file.name, -1)
         }
-        // 服务器不支持续传就走全量重下。
-        let resuming = http.statusCode == 206 && alreadyHave > 0
         guard http.statusCode == 200 || http.statusCode == 206 else {
             throw SpeechModelError.badResponse(file.name, http.statusCode)
         }
+        if http.statusCode == 206 {
+            let range = http.value(forHTTPHeaderField: "Content-Range") ?? ""
+            guard range.hasPrefix("bytes \(alreadyHave)-") else {
+                throw SpeechModelError.badResponse(file.name, http.statusCode)
+            }
+        }
+        // 服务器不支持续传时返回完整文件，从头写入。
+        let resuming = http.statusCode == 206 && alreadyHave > 0
 
-        let partial = destination.appendingPathExtension("part")
         if !resuming, FileManager.default.fileExists(atPath: partial.path) {
             try FileManager.default.removeItem(at: partial)
         }
@@ -247,6 +274,7 @@ public actor SpeechModelInstaller {
         defer { try? handle.close() }
         if resuming {
             try handle.seekToEnd()
+            onProgress(alreadyHave)
         }
 
         var written = resuming ? alreadyHave : 0

@@ -170,11 +170,11 @@ struct AppSettingsView: View {
             } header: {
                 Text("音频会话")
             } footer: {
-                Text("会话开始时读取这些设置，运行中修改需停止后重新开始才生效。选「自动识别」时会同时加载中英两套语音模型，按每句话的置信度自动判断语言。")
+                Text("修改后请重新开始会话。系统语音识别的「自动识别」会在中英两种结果中按句择优。")
                     .foregroundStyle(.secondary)
                 Text("「同时保存音频」会把两路声音各存成 16 kHz 单声道 m4a（约 16 MB/小时），放在会议目录里，可用于事后复盘与重新转写。")
                     .foregroundStyle(.secondary)
-                Text("中英混说时系统识别会把英文缩写按读音写成汉字（例如 ES → 淹死）。本地模型（默认 Qwen3-ASR）这类词准得多，但字幕按句出现、不显示实时草稿；领域词表可进一步提高缩写命中率。")
+                Text("中英混说建议用本地 Qwen3-ASR，并把对应音源的语言设为「自动识别」。本地模型会先检测人声，再按句显示字幕；领域词表可帮助识别英文缩写和专有名词。")
                     .foregroundStyle(.secondary)
             }
 
@@ -411,7 +411,7 @@ struct AppSettingsView: View {
             modelRow(
                 id: nil,
                 name: "自动",
-                detail: "优先 Qwen3-ASR，未安装时回退 Whisper",
+                detail: "按 0.6B、1.7B、Whisper 的顺序选用已下载的模型",
                 installed: true,
                 selected: preferredID == nil
             )
