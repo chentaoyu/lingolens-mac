@@ -3,12 +3,12 @@
     <channel>
         <title>LingoLens</title>
         <item>
-            <title>0.3.1</title>
-            <pubDate>Thu, 12 Nov 2026 10:39:40 +0800</pubDate>
-            <sparkle:version>17</sparkle:version>
-            <sparkle:shortVersionString>0.3.1</sparkle:shortVersionString>
+            <title>0.3.2</title>
+            <pubDate>Wed, 02 Dec 2026 10:22:08 +0800</pubDate>
+            <sparkle:version>18</sparkle:version>
+            <sparkle:shortVersionString>0.3.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/chentaoyu/lingolens-mac/releases/download/v0.3.1/LingoLens-0.3.1.dmg" length="24726402" type="application/octet-stream" sparkle:edSignature="9Y39Kerr4xLQgZRz/IOz30FToq4ERTgTr7ywtw7ZzbX6S82RiioWRYRD7JtKViXqbcpwM35DOoq4BZLh1ruUBg=="/>
+            <enclosure url="https://github.com/chentaoyu/lingolens-mac/releases/download/v0.3.2/LingoLens-0.3.2.dmg" length="26728647" type="application/octet-stream" sparkle:edSignature="D5z9nVpzvMelq4pYDtsE66D81D6mRPT3X/QnfD1ssFgHKAqWe//tuv6neFVSMjbDgf+qCsD9gJSdYi1deHpeDw=="/>
         </item>
     </channel>
 </rss>
