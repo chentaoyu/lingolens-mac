@@ -213,13 +213,25 @@ public struct SpeechSettings: Codable, Sendable, Equatable {
     public var engine: SpeechEngine
     /// 指定使用的本地模型 ID；nil 表示自动（优先新模型，未装则回退旧模型）。
     public var modelID: String?
-    /// 英文缩写与专有名词，逗号分隔。热词会显著提高这类词的命中率。
+    /// 个人词表：英文缩写、专有名词、人名，逗号分隔。
     public var hotwords: String
+    /// 是否启用随应用发布的系统词表。
+    public var useSystemVocabulary: Bool
+    /// 用户在系统词表里停用的词（按小写比较）。
+    public var disabledSystemTerms: [String]
 
-    public init(engine: SpeechEngine = .apple, modelID: String? = nil, hotwords: String = "") {
+    public init(
+        engine: SpeechEngine = .apple,
+        modelID: String? = nil,
+        hotwords: String = "",
+        useSystemVocabulary: Bool = true,
+        disabledSystemTerms: [String] = []
+    ) {
         self.engine = engine
         self.modelID = modelID
         self.hotwords = hotwords
+        self.useSystemVocabulary = useSystemVocabulary
+        self.disabledSystemTerms = disabledSystemTerms
     }
 
     public init(from decoder: Decoder) throws {
@@ -227,20 +239,60 @@ public struct SpeechSettings: Codable, Sendable, Equatable {
         engine = (try? container.decodeIfPresent(SpeechEngine.self, forKey: .engine)) ?? .apple
         modelID = try? container.decodeIfPresent(String.self, forKey: .modelID)
         hotwords = (try? container.decodeIfPresent(String.self, forKey: .hotwords)) ?? ""
+        useSystemVocabulary = (try? container.decodeIfPresent(Bool.self, forKey: .useSystemVocabulary)) ?? true
+        disabledSystemTerms = (try? container.decodeIfPresent([String].self, forKey: .disabledSystemTerms)) ?? []
     }
 
-    /// 拆成词表数组：去空、去重、限长。
+    /// 个人词表拆成数组：去空、去重、限长。
     public var hotwordList: [String] {
+        Self.normalized(hotwords.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == "，" }).map(String.init))
+    }
+
+    /// 系统词表里当前启用的词。
+    public func enabledSystemTerms(_ system: [String]) -> [String] {
+        guard useSystemVocabulary else { return [] }
+        let disabled = Set(disabledSystemTerms.map { $0.lowercased() })
+        return system.filter { !disabled.contains($0.lowercased()) }
+    }
+
+    /// 送给识别模型的最终词表：个人词在前，再补启用的系统词。
+    public func vocabulary(system: [String]) -> [String] {
+        Self.normalized(hotwordList + enabledSystemTerms(system))
+    }
+
+    static func normalized(_ terms: [String]) -> [String] {
         var seen = Set<String>()
         var result: [String] = []
-        for part in hotwords.split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == "，" }) {
-            let term = part.trimmingCharacters(in: .whitespaces)
+        for raw in terms {
+            let term = raw.trimmingCharacters(in: .whitespaces)
             guard !term.isEmpty, term.count <= 40, seen.insert(term.lowercased()).inserted else { continue }
             result.append(term)
             if result.count >= 80 { break }
         }
         return result
     }
+}
+
+/// 随应用版本发布的系统词表（App 包内 `stt/system_vocabulary.json`）。
+public struct SystemVocabulary: Codable, Sendable, Equatable {
+    public var version: String
+    public var terms: [String]
+
+    public init(version: String = "", terms: [String] = []) {
+        self.version = version
+        self.terms = terms
+    }
+
+    public static func load(from url: URL?) -> SystemVocabulary {
+        guard let url, let data = try? Data(contentsOf: url),
+              let vocabulary = try? JSONDecoder().decode(SystemVocabulary.self, from: data)
+        else { return SystemVocabulary() }
+        return vocabulary
+    }
+
+    public static let bundled = load(
+        from: Bundle.main.resourceURL?.appendingPathComponent("stt/system_vocabulary.json")
+    )
 }
 
 public struct AppSettings: Codable, Sendable, Equatable {

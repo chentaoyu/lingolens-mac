@@ -1,18 +1,22 @@
 import AudioCapture
 import Foundation
 
-/// 回声去重：外放时对方的声音会从麦克风串进来（采集故意关掉了系统级回声消除，
-/// 否则系统音频会被 duck 掉），于是同一句话会以「对方」和「我」两条出现。
+/// 两路串音去重：外放时对方的声音会串进麦克风；同处一室开会时，
+/// 自己的声音也会经会议软件从系统音频回来。同一句话于是以「我」和「对方」各出现一次。
 ///
-/// 这里保留最近几秒「对方」的定稿文本，若「我」这条与它高度相似就丢弃。
+/// 两路的断句不同、定稿时刻可相差十几秒，所以双向比较：新定稿的句子若大部分内容
+/// 已在另一路最近的定稿里出现过，就视为串音丢弃，保留先上屏的那条。
 public struct EchoSuppressor {
-    /// 只在这个时间窗内比较（秒）。
-    public static let window: TimeInterval = 6
-    /// 字符二元组重合度达到该值即认为是同一句话。
-    public static let threshold: Double = 0.5
+    /// 只在这个时间窗内比较（秒）。两路断句长度不同，定稿时刻常差 10～20 秒。
+    public static let window: TimeInterval = 20
+    /// 本句的字符二元组被另一路覆盖到该比例即认为是串音。
+    public static let threshold: Double = 0.6
+    /// 归一化后少于这个字数不判断，避免误杀「好的」「对」。
+    public static let minLength = 4
 
     private struct Entry {
-        let text: String
+        let channel: AudioChannel
+        let bigrams: Set<String>
         let at: Date
     }
 
@@ -20,31 +24,23 @@ public struct EchoSuppressor {
 
     public init() {}
 
-    /// 记录一条「对方」的定稿，供后续比较。
-    public mutating func noteOther(_ text: String, at date: Date = Date()) {
-        recent.append(Entry(text: text, at: date))
-        prune(now: date)
-    }
-
-    /// 判断这条「我」的文本是否只是对方的回声。
-    public mutating func isEcho(_ text: String, at date: Date = Date()) -> Bool {
-        prune(now: date)
+    /// 判断这条定稿是否是另一路的串音；不是则记下，供之后比较。
+    public mutating func isEcho(_ text: String, channel: AudioChannel, at date: Date = Date()) -> Bool {
+        recent.removeAll { date.timeIntervalSince($0.at) > Self.window }
         let normalized = Self.normalize(text)
-        guard normalized.count >= 2 else { return false }
-        for entry in recent where date.timeIntervalSince(entry.at) <= Self.window {
-            if Self.similarity(normalized, Self.normalize(entry.text)) >= Self.threshold {
-                return true
+        let grams = Self.bigrams(normalized)
+        if normalized.count >= Self.minLength {
+            let pool = recent.reduce(into: Set<String>()) { pool, entry in
+                if entry.channel != channel { pool.formUnion(entry.bigrams) }
             }
+            if Self.coverage(grams, by: pool) >= Self.threshold { return true }
         }
+        recent.append(Entry(channel: channel, bigrams: grams, at: date))
         return false
     }
 
     public mutating func reset() {
         recent.removeAll()
-    }
-
-    private mutating func prune(now: Date) {
-        recent.removeAll { now.timeIntervalSince($0.at) > Self.window }
     }
 
     /// 只保留中日韩字符与字母数字，忽略标点和空格（两路识别的标点常不一样）。
@@ -55,24 +51,15 @@ public struct EchoSuppressor {
         return String(String.UnicodeScalarView(kept)).lowercased()
     }
 
-    /// 字符二元组 Jaccard 相似度。
-    static func similarity(_ lhs: String, _ rhs: String) -> Double {
-        guard !lhs.isEmpty, !rhs.isEmpty else { return 0 }
-        let a = bigrams(lhs)
-        let b = bigrams(rhs)
-        guard !a.isEmpty, !b.isEmpty else { return lhs == rhs ? 1 : 0 }
-        let intersection = a.intersection(b).count
-        let union = a.union(b).count
-        return union == 0 ? 0 : Double(intersection) / Double(union)
+    /// `text` 的二元组有多大比例出现在 `pool` 里。
+    static func coverage(_ text: Set<String>, by pool: Set<String>) -> Double {
+        guard !text.isEmpty else { return 0 }
+        return Double(text.intersection(pool).count) / Double(text.count)
     }
 
-    private static func bigrams(_ text: String) -> Set<String> {
+    static func bigrams(_ text: String) -> Set<String> {
         let chars = Array(text)
-        guard chars.count >= 2 else { return Set([text]) }
-        var result = Set<String>()
-        for index in 0..<(chars.count - 1) {
-            result.insert(String(chars[index...(index + 1)]))
-        }
-        return result
+        guard chars.count >= 2 else { return chars.isEmpty ? [] : [text] }
+        return Set((0..<(chars.count - 1)).map { String(chars[$0...($0 + 1)]) })
     }
 }

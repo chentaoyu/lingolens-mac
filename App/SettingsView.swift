@@ -161,11 +161,13 @@ struct AppSettingsView: View {
                 }
                 if environment.settings.speech.engine == .whisper {
                     speechModelList
-                    TextField(
-                        "领域词表",
-                        text: speechBinding(\.hotwords),
-                        prompt: Text("ES, API, PRD, deadline（逗号分隔）")
-                    )
+                    LabeledContent("领域词表") {
+                        HStack {
+                            Text("\(environment.settings.speech.vocabulary(system: SystemVocabulary.bundled.terms).count) 个词")
+                                .foregroundStyle(.secondary)
+                            Button("管理…") { VocabularyWindowController.shared.show() }
+                        }
+                    }
                 }
             } header: {
                 Text("音频会话")

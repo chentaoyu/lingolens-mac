@@ -51,4 +51,33 @@ struct SpeechSettingsTests {
         #expect(decoded.modelID == "qwen3-asr-0.6b-8bit")
         #expect(decoded == settings)
     }
+
+    @Test("最终词表：个人词在前，系统词去重并跳过停用项")
+    func mergesSystemVocabulary() {
+        let settings = SpeechSettings(engine: .whisper, hotwords: "楠姐, prd", disabledSystemTerms: ["UAT"])
+        #expect(settings.vocabulary(system: ["PRD", "UAT", "提测"]) == ["楠姐", "prd", "提测"])
+    }
+
+    @Test("关闭系统词表后只用个人词")
+    func disablesSystemVocabulary() {
+        let settings = SpeechSettings(engine: .whisper, hotwords: "楠姐", useSystemVocabulary: false)
+        #expect(settings.vocabulary(system: ["PRD"]) == ["楠姐"])
+    }
+
+    @Test("旧设置默认启用系统词表")
+    func legacyEnablesSystemVocabulary() throws {
+        let settings = try JSONDecoder().decode(SpeechSettings.self, from: Data(#"{"hotwords":"ES"}"#.utf8))
+        #expect(settings.useSystemVocabulary)
+        #expect(settings.disabledSystemTerms.isEmpty)
+    }
+
+    @Test("随包系统词表可解析")
+    func loadsBundledVocabulary() {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/stt/system_vocabulary.json")
+        let vocabulary = SystemVocabulary.load(from: url)
+        #expect(!vocabulary.version.isEmpty)
+        #expect(vocabulary.terms.contains("提测"))
+    }
 }

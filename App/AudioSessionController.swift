@@ -319,7 +319,7 @@ final class AudioSessionController: ObservableObject {
             pythonExecutable: paths.pythonExecutable,
             scriptURL: script,
             language: language,
-            hotwords: settings.hotwordList
+            hotwords: settings.vocabulary(system: SystemVocabulary.bundled.terms)
         )
         // 先登记再等 ready：等待期间用户点停止时，stop() 才能把它收掉。
         whisperSessions[channel] = transcriber
@@ -443,14 +443,10 @@ final class AudioSessionController: ObservableObject {
     }
 
     private func handle(_ event: TranscriptionEvent) {
-        // 回声去重：外放时同一句话会同时出现在「对方」和「我」两路。
-        if event.isFinal {
-            if event.channel == .other {
-                echoSuppressor.noteOther(event.text, at: event.timestamp)
-            } else if echoSuppressor.isEcho(event.text, at: event.timestamp) {
-                AppLog.write("[audio] 丢弃麦克风回声：\(event.text.prefix(24))")
-                return
-            }
+        // 串音去重：同一句话会同时出现在「对方」和「我」两路，保留先定稿的那条。
+        if event.isFinal, echoSuppressor.isEcho(event.text, channel: event.channel, at: event.timestamp) {
+            AppLog.write("[audio] 丢弃\(event.channel.rawValue)路串音：\(event.text.prefix(24))")
+            return
         }
 
         let lineID = subtitleStore.apply(event)
